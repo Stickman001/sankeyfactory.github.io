@@ -16,6 +16,7 @@
     "export-satisfactory-icons": "npm run build-satisfactory-icon-exporter && node src/Tools/SatisfactoryIconExporter/Exporter.js",
     "build-app": "npx esbuild src/main.ts --bundle --outfile=dist/script.js",
     "build-app-prod": "npx esbuild src/main.ts --bundle --minify=true --outfile=dist/script.js",
-    "start": "npx esbuild src/main.ts --bundle --watch --outfile=dist/script.js --servedir=dist"
+    "start": "npx esbuild src/main.ts --bundle --watch --outfile=dist/script.js --servedir=dist --serve=localhost:8000 --keyfile=.cert/localhost-key.pem --certfile=.cert/localhost.pem",
+    "setup-cert": "node -e \"require('fs').mkdirSync('.cert',{recursive:true})\" && mkcert -key-file .cert/localhost-key.pem -cert-file .cert/localhost.pem localhost 127.0.0.1 ::1"
   }
 }

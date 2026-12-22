@@ -76,6 +76,9 @@
                     <div class="button" id="create-node" title="Create node">
                         <svg class="plus_icon-placeholder"></svg>
                     </div>
+                    <div class="button" id="open-game-settings" title="Game settings">
+                        <svg class="settings_icon-placeholder"></svg>
+                    </div>
                 </div>
             </div>
         </div>
@@ -270,6 +273,41 @@
                 </div>
                 <div class="button apply-button" title="Applies changes to node configuration.">
                     Apply
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="dimming modal-window-container hidden" id="game-settings-container">
+        <div class="modal-window">
+            <div class="title-row">
+                <h2 class="title">Game settings</h2>
+                <div class="close">
+                    <svg class="cross_icon-placeholder"></svg>
+                </div>
+            </div>
+            <div class="content">
+                <p class="description">
+                    Match your save's game settings. They apply to every recipe and machine in this plan and are
+                    saved with it.
+                </p>
+                <div class="setting" id="recipe-parts-cost-setting">
+                    <h3 class="setting-title">Recipe Parts Cost Multiplier</h3>
+                    <p class="setting-hint">
+                        Scales the ingredients of every crafting recipe, rounded to whole items as in the game.
+                        Power generator fuel isn't affected.
+                    </p>
+                    <div class="options"></div>
+                </div>
+                <div class="setting" id="power-consumption-setting">
+                    <h3 class="setting-title">Power Consumption Multiplier</h3>
+                    <p class="setting-hint">Scales the power used by every machine.</p>
+                    <div class="options"></div>
+                </div>
+            </div>
+            <div class="row buttons">
+                <div class="button dimmed disabled reset-button" title="Sets both multipliers back to x1.">
+                    Reset to defaults
                 </div>
             </div>
         </div>

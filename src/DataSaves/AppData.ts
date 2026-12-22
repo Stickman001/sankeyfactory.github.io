@@ -1,4 +1,6 @@
 import { SankeyNode } from "../Sankey/SankeyNode";
+import { GameSettings } from "../GameData/GameSettings";
+import { loadSatisfactoryRecipe } from "../GameData/GameData";
 
 export class AppData extends EventTarget
 {
@@ -32,21 +34,58 @@ export class AppData extends EventTarget
     {
         if (this._savingLocks === 0)
         {
-            let dataEncoded;
-
-            if (this.nodes.length === 0)
-            {
-                dataEncoded = "";
-            }
-            else
-            {
-                let savedData = this.serialize();
-                dataEncoded = encodeURI(btoa(savedData));
-            }
+            let dataEncoded = this.encode();
 
             this.saveToUrl(dataEncoded);
             this.saveToDatabasePlan(this.currentPlanName, dataEncoded);
         }
+    }
+
+    /**
+     * Changes the game settings of the current plan and rebuilds every node with them.
+     * Machine amounts, overclocking and positions are kept. Each connection scales with the
+     * ingredient cost of the node it feeds, limited by what the supplying node produces.
+     */
+    public changeGameSettings(values: GameSettings.Values): void
+    {
+        let data = this.toSerializableData();
+        let links = AppData.listLinks(data);
+
+        // Connection amounts before limiting them to what suppliers produce. Reused while nothing
+        // else changed, so trying a higher cost and going back restores the original connections.
+        let amounts = links.map(link => link.slot.resourcesAmount);
+        let unlimited = this._unlimitedLinkAmounts;
+
+        if (unlimited?.encoded === this.encode() && unlimited.amounts.length === links.length)
+        {
+            amounts = unlimited.amounts;
+        }
+
+        let oldCosts = links.map(AppData.ingredientCost);
+
+        if (!GameSettings.instance.set(values))
+        {
+            return;
+        }
+
+        amounts = amounts.map((amount, index) =>
+        {
+            let oldCost = oldCosts[index];
+            let newCost = AppData.ingredientCost(links[index]);
+
+            return (oldCost == undefined || newCost == undefined) ? amount : amount * newCost / oldCost;
+        });
+
+        links.forEach((link, index) => link.slot.resourcesAmount = amounts[index]);
+
+        // Loaded nodes take the settings from the data.
+        Object.assign(data, GameSettings.instance.values);
+
+        this.loadFromEncoded(AppData.encodeData(data));
+
+        this.save();
+
+        this._unlimitedLinkAmounts = { encoded: this.encode(), amounts: amounts };
     }
 
     public lockSaving()
@@ -145,16 +184,55 @@ export class AppData extends EventTarget
         return this._database.currentPlan;
     }
 
-    private serialize(): string
+    private encode(): string
     {
-        let data: AppData.SerializableData = { nodes: [] };
+        return AppData.encodeData(this.toSerializableData());
+    }
+
+    private static encodeData(data: AppData.SerializableData): string
+    {
+        if (data.nodes.length === 0)
+        {
+            return "";
+        }
+
+        return encodeURI(btoa(JSON.stringify(AppData.objToArray(data))));
+    }
+
+    private toSerializableData(): AppData.SerializableData
+    {
+        let data: AppData.SerializableData = { nodes: [], ...GameSettings.instance.values };
 
         for (const node of this._nodes)
         {
             data.nodes.push(node.toSerializable());
         }
 
-        return JSON.stringify(AppData.objToArray(data));
+        return data;
+    }
+
+    /** Every connection in the data, with the recipe of the node it supplies. */
+    private static listLinks(data: AppData.SerializableData): AppData.LinkInfo[]
+    {
+        return data.nodes.flatMap(node => node.outputsGroups.flatMap(group =>
+            group.connectedOutputs.map(slot => ({
+                slot: slot,
+                resourceId: group.resourceId,
+                consumerRecipeId: data.nodes.find(consumer => consumer.id === slot.connectedTo)?.recipeId,
+            }))
+        ));
+    }
+
+    /** Ingredient amount per craft of the supplied node's recipe, with the current game settings. */
+    private static ingredientCost(link: AppData.LinkInfo): number | undefined
+    {
+        if (link.consumerRecipeId == undefined)
+        {
+            return undefined;
+        }
+
+        return loadSatisfactoryRecipe(link.consumerRecipeId).recipe.ingredients
+            .find(ingredient => ingredient.id === link.resourceId)?.amount;
     }
 
     private saveToUrl(dataEncoded: string): void
@@ -167,6 +245,12 @@ export class AppData extends EventTarget
         let parsedJson: any[] = JSON.parse(json);
 
         let data = AppData.dataFromArray(parsedJson);
+
+        // Must be set before nodes are created, as they load recipes adjusted by these settings.
+        GameSettings.instance.set({
+            recipePartsCostMultiplier: data.recipePartsCostMultiplier,
+            powerConsumptionMultiplier: data.powerConsumptionMultiplier,
+        });
 
         let nodeIds = new Map<number, SankeyNode>();
 
@@ -275,6 +359,8 @@ export class AppData extends EventTarget
     {
         let defaultData: AppData.SerializableData = {
             nodes: [],
+            recipePartsCostMultiplier: 1,
+            powerConsumptionMultiplier: 1,
         };
 
         let defaultNode: AppData.SerializableNode = {
@@ -344,7 +430,13 @@ export class AppData extends EventTarget
 
         Object.keys(result).map(function (property)
         {
-            result[property as keyof typeof result] = array[propIndex++];
+            // Data saved by older versions has fewer properties: keep defaults for the missing ones.
+            if (propIndex < array.length)
+            {
+                result[property as keyof typeof result] = array[propIndex];
+            }
+
+            ++propIndex;
         });
 
         return result;
@@ -356,6 +448,9 @@ export class AppData extends EventTarget
 
     private _savingLocks = 0;
 
+    /** See `changeGameSettings`. Only valid while the plan still encodes to `encoded`. */
+    private _unlimitedLinkAmounts?: { encoded: string, amounts: number[]; };
+
     private static _defaultDatabase: AppData.Database = { currentPlan: "", plans: {} };
     private _database: AppData.Database = { ...AppData._defaultDatabase };
 }
@@ -366,6 +461,9 @@ export namespace AppData
 {
     export type SerializableData = {
         nodes: SerializableNode[];
+
+        recipePartsCostMultiplier: number;
+        powerConsumptionMultiplier: number;
     };
 
     export type SerializableConnectedSlot = {
@@ -397,6 +495,12 @@ export namespace AppData
 
 export namespace AppData
 {
+    export type LinkInfo = {
+        slot: SerializableConnectedSlot,
+        resourceId: string,
+        consumerRecipeId?: string,
+    };
+
     export type Database = {
         currentPlan: string,
         plans: Record<string, string>,

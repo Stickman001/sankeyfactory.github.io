@@ -4,6 +4,7 @@ import satisfactoryData from '../../dist/GameData/Satisfactory.json';
 
 import { GameMachine } from './GameMachine';
 import { GameRecipe } from './GameRecipe';
+import { GameSettings } from './GameSettings';
 
 export function satisfactoryIconPath(path: string): string
 {
@@ -30,6 +31,58 @@ export function overclockToShards(overclockRatio: number): number
     return Math.ceil((overclockRatio - 1) / 0.5);
 }
 
+/**
+ * Returns a copy of the recipe with ingredient amounts scaled by the "Recipe Parts Cost Multiplier"
+ * game setting. Products and crafting time are unaffected. Power generator fuel isn't a crafting
+ * recipe in the game, so those recipes are returned unchanged.
+ */
+export function applyRecipePartsCost<T extends GameRecipe>(recipe: T): T
+{
+    let multiplier = GameSettings.instance.recipePartsCostMultiplier;
+
+    if (multiplier === 1 || recipe.producedPower != undefined)
+    {
+        return recipe;
+    }
+
+    return {
+        ...recipe,
+        ingredients: recipe.ingredients.map(ingredient => ({
+            id: ingredient.id,
+            amount: scaleRecipePartCost(ingredient, multiplier),
+        })),
+    };
+}
+
+/** Returns a copy of the machine with power usage scaled by the "Power Consumption Multiplier" game setting. */
+export function applyPowerConsumption<T extends GameMachine>(machine: T): T
+{
+    let multiplier = GameSettings.instance.powerConsumptionMultiplier;
+
+    if (multiplier === 1)
+    {
+        return machine;
+    }
+
+    return { ...machine, powerConsumption: machine.powerConsumption * multiplier };
+}
+
+/**
+ * The game rounds scaled costs to whole units (half rounds up) and never goes below one unit.
+ * Items are counted whole, while fluids and gases are counted in thousandths of a cubic meter.
+ * For example, 3 Iron Ingots at x0.5 cost 2 (1.5 rounded up).
+ */
+function scaleRecipePartCost(resource: RecipeResource, multiplier: number): number
+{
+    let form = loadSatisfactoryResource(resource.id).form;
+    let unitsPerAmount = (form === "LIQUID" || form === "GAS") ? 1000 : 1;
+
+    // toFixed removes floating point noise so exact halves round the way the game does.
+    let scaledUnits = +(resource.amount * unitsPerAmount * multiplier).toFixed(6);
+
+    return Math.max(1, Math.round(scaledUnits)) / unitsPerAmount;
+}
+
 export function loadSatisfactoryResource(resourceId: string): Resource
 {
     let resource = satisfactoryData.resources.find(
@@ -44,7 +97,8 @@ export function loadSatisfactoryResource(resourceId: string): Resource
         throw Error(`Couldn't find resource "${resourceId}"`);
     }
 
-    return resource;
+    // JSON imports type `form` as a plain string.
+    return resource as Resource;
 }
 
 export function loadSatisfactoryRecipe(recipeId: string): { recipe: GameRecipe, machine: GameMachine; }
@@ -55,14 +109,14 @@ export function loadSatisfactoryRecipe(recipeId: string): { recipe: GameRecipe, 
 
         if (result != undefined)
         {
-            return { recipe: result, machine: machine };
+            return { recipe: applyRecipePartsCost(result), machine: applyPowerConsumption(machine) };
         }
 
         let alternate = machine.alternateRecipes.find((recipe: GameRecipe) => recipe.id === recipeId);
 
         if (alternate != undefined)
         {
-            return { recipe: alternate, machine: machine };
+            return { recipe: applyRecipePartsCost(alternate), machine: applyPowerConsumption(machine) };
         }
     }
 
@@ -125,10 +179,13 @@ export function loadSingleSatisfactoryRecipe(requiredItem: { id: string; type: "
     }
     else
     {
+        let recipe: GameRecipe = applyRecipePartsCost(suitableRecipe);
+        let resources = requiredItem.type === "input" ? recipe.ingredients : recipe.products;
+
         return {
-            recipe: suitableRecipe,
-            machine: suitableMachine,
-            resourceAmount: resourceAmount,
+            recipe: recipe,
+            machine: applyPowerConsumption(suitableMachine),
+            resourceAmount: resources.find(resource => resource.id === requiredItem.id)?.amount ?? resourceAmount,
         };
     }
 }

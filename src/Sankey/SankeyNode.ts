@@ -159,8 +159,21 @@ export class SankeyNode extends EventTarget
                     throw Error(`Error loading connected slot`);
                 }
 
-                let first = this.addOutputSlot(group.resourceId, slot.resourcesAmount);
-                let second = destinationNode.addInputSlot(group.resourceId, slot.resourcesAmount);
+                // The saved amount may not fit anymore if recipe costs changed (see GameSettings),
+                // and both ends of a link must carry the same amount.
+                let resourcesAmount = Math.min(
+                    slot.resourcesAmount,
+                    this.findSlotsGroup("output", group.resourceId).vacantResourcesAmount,
+                    destinationNode.findSlotsGroup("input", group.resourceId).vacantResourcesAmount,
+                );
+
+                if (resourcesAmount <= 0)
+                {
+                    continue;
+                }
+
+                let first = this.addOutputSlot(group.resourceId, resourcesAmount);
+                let second = destinationNode.addInputSlot(group.resourceId, resourcesAmount);
 
                 SankeyLink.connect(first, second);
             }
@@ -174,30 +187,26 @@ export class SankeyNode extends EventTarget
 
     public addInputSlot(resourceId: string, resourcesAmount: number): SankeySlot
     {
-        let inputGroup = this._inputSlotGroups.find(
-            inGroup => inGroup.resourceId === resourceId
-        );
-
-        if (inputGroup == undefined)
-        {
-            throw Error(`Error finding group with ${resourceId}`);
-        }
-
-        return inputGroup.addSlot(resourcesAmount);
+        return this.findSlotsGroup("input", resourceId).addSlot(resourcesAmount);
     }
 
     public addOutputSlot(resourceId: string, resourcesAmount: number): SankeySlot
     {
-        let outputGroup = this._outputSlotGroups.find(
-            outGroup => outGroup.resourceId === resourceId
-        );
+        return this.findSlotsGroup("output", resourceId).addSlot(resourcesAmount);
+    }
 
-        if (outputGroup == undefined)
+    private findSlotsGroup(type: SlotsGroupType, resourceId: string): SlotsGroup
+    {
+        let groups = type === "input" ? this._inputSlotGroups : this._outputSlotGroups;
+
+        let group = groups.find(group => group.resourceId === resourceId);
+
+        if (group == undefined)
         {
             throw Error(`Error finding group with ${resourceId}`);
         }
 
-        return outputGroup.addSlot(resourcesAmount);
+        return group;
     }
 
     public get position(): Point

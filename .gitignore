@@ -9,3 +9,6 @@ node_modules
 
 # Generates with tools
 dist/GameData/Satisfactory.json
+
+# Local HTTPS dev certificates (npm run setup-cert)
+.cert

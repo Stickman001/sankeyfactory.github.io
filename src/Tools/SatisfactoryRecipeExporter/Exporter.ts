@@ -499,7 +499,7 @@ fs.writeFileSync(
             .filter(descriptor => descriptor.isResourceInUse)
             .map<Resource>(descriptor =>
             {
-                let { nativeClass, isResourceInUse, resourceSinkPoints, form, energyValue, ...resource } = descriptor;
+                let { nativeClass, isResourceInUse, resourceSinkPoints, energyValue, ...resource } = descriptor;
                 return resource;
             })
     })

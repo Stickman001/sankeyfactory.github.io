@@ -17,6 +17,7 @@ import { SankeyLink } from "./Sankey/SankeyLink";
 import { SlotsGroup } from "./Sankey/SlotsGroup";
 import { SavesLoaderMenu } from "./DataSaves/SavesLoaderMenu";
 import { HtmlUtils } from "./DomUtils/HtmlUtils";
+import { GameSettingsModal } from "./GameSettingsModal";
 
 async function main()
 {
@@ -26,6 +27,8 @@ async function main()
     let canvas = document.querySelector("#canvas") as SVGElement;
 
     let helpModal = new HelpModal();
+
+    let _gameSettingsModal = new GameSettingsModal();
 
     PanZoomConfiguration.setPanningButtons(["Space"], ["Meta"]);
     PanZoomConfiguration.setZoomingButtons([], ["Control"]);

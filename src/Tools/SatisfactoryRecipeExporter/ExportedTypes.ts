@@ -55,6 +55,6 @@ type Descriptor = {
     energyValue: number;
 };
 
-type Resource = Omit<Descriptor, "nativeClass" | "isResourceInUse" | "resourceSinkPoints" | "form" | "energyValue">;
+type Resource = Omit<Descriptor, "nativeClass" | "isResourceInUse" | "resourceSinkPoints" | "energyValue">;
 
 type ResourceForm = "INVALID" | "SOLID" | "LIQUID" | "GAS";

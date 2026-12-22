@@ -2,7 +2,7 @@
 // @ts-ignore
 import satisfactoryData from '../dist/GameData/Satisfactory.json';
 
-import { loadSatisfactoryRecipe, loadSatisfactoryResource, satisfactoryIconPath, toItemsInMinute } from './GameData/GameData';
+import { applyPowerConsumption, applyRecipePartsCost, loadSatisfactoryRecipe, loadSatisfactoryResource, satisfactoryIconPath, toItemsInMinute } from './GameData/GameData';
 import { GameMachine } from './GameData/GameMachine';
 import { GameRecipe } from './GameData/GameRecipe';
 import { HtmlUtils } from './DomUtils/HtmlUtils';
@@ -101,9 +101,18 @@ export class RecipeSelectionModal extends EventTarget
         this.searchRecipes(query);
     }
 
-    public get selectedRecipe()
+    /** The selected recipe and machine, adjusted by the current game settings. */
+    public get selectedRecipe(): { recipe: GameRecipe, madeIn: GameMachine; } | undefined
     {
-        return this._selectedRecipe;
+        if (this._selectedRecipe == undefined)
+        {
+            return undefined;
+        }
+
+        return {
+            recipe: applyRecipePartsCost(this._selectedRecipe.recipe),
+            madeIn: applyPowerConsumption(this._selectedRecipe.madeIn),
+        };
     }
 
     private setupTabs(): void
@@ -364,49 +373,51 @@ export class RecipeSelectionModal extends EventTarget
             throw Error("Recipe isn't selected.");
         }
 
-        this._selectedRecipeName.innerText = this._selectedRecipe.recipe.displayName;
+        let selected = this.selectedRecipe!;
 
-        this._selectedRecipeMachine.src = satisfactoryIconPath(this._selectedRecipe.madeIn.iconPath);
-        this._selectedRecipeMachine.title = this._selectedRecipe.madeIn.displayName;
+        this._selectedRecipeName.innerText = selected.recipe.displayName;
+
+        this._selectedRecipeMachine.src = satisfactoryIconPath(selected.madeIn.iconPath);
+        this._selectedRecipeMachine.title = selected.madeIn.displayName;
 
         this.updateResources(
             this._selectedRecipeInput,
-            this._selectedRecipe.recipe.ingredients
+            selected.recipe.ingredients
         );
         this.updateResources(
             this._selectedRecipeOutput,
-            this._selectedRecipe.recipe.products
+            selected.recipe.products
         );
 
-        this._selectedRecipePowerText.innerText = `${this._selectedRecipe.madeIn.powerConsumption} MW`;
+        this._selectedRecipePowerText.innerText = `${selected.madeIn.powerConsumption} MW`;
 
         HtmlUtils.toggleClass(
             this._selectedRecipePower,
             "hidden",
-            this._selectedRecipe.madeIn.powerConsumption === 0
+            selected.madeIn.powerConsumption === 0
         );
 
         HtmlUtils.toggleClass(
             this._selectedRecipeProducedPower,
             "hidden",
-            this._selectedRecipe.recipe.producedPower == undefined
+            selected.recipe.producedPower == undefined
         );
 
-        if (this._selectedRecipe.recipe.producedPower != undefined)
+        if (selected.recipe.producedPower != undefined)
         {
-            this._selectedRecipeProducedPowerText.innerText = `${this._selectedRecipe.recipe.producedPower}`;
+            this._selectedRecipeProducedPowerText.innerText = `${selected.recipe.producedPower}`;
         }
 
         HtmlUtils.toggleClass(
             this._selectedRecipeInput,
             "hidden",
-            this._selectedRecipe.recipe.ingredients.length === 0
+            selected.recipe.ingredients.length === 0
         );
 
         HtmlUtils.toggleClass(
             this._selectedRecipeOutput,
             "hidden",
-            this._selectedRecipe.recipe.products.length === 0
+            selected.recipe.products.length === 0
         );
 
         this._selectedRecipeDisplay.classList.remove("hidden");
